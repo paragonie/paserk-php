@@ -11,7 +11,9 @@ use ParagonIE\Paserk\Tests\KnownAnswers;
 use ParagonIE\Paseto\Keys\SymmetricKey;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use ParagonIE\Paseto\ProtocolInterface;
 use Throwable;
@@ -21,14 +23,24 @@ use Throwable;
  */
 class LocalWrapPieTest extends KnownAnswers
 {
-    public function testV3()
+    public function testV3(): void
     {
         $this->doJsonTest(new Version3(), 'k3.local-wrap.pie.json');
     }
 
-    public function testV4()
+    public function testV4(): void
     {
         $this->doJsonTest(new Version4(), 'k4.local-wrap.pie.json');
+    }
+
+    public function testV5(): void
+    {
+        $this->doJsonTest(new Version5(), 'k5.local-wrap.pie.json');
+    }
+
+    public function testV6(): void
+    {
+        $this->doJsonTest(new Version6(), 'k6.local-wrap.pie.json');
     }
 
     /**
@@ -47,6 +59,7 @@ class LocalWrapPieTest extends KnownAnswers
                 try {
                     $wrapper->decode($test['paserk']);
                 } catch (Throwable $exception) {
+                    $this->addToAssertionCount(1);
                     continue;
                 }
                 $this->fail($name . ' > ' . $test['name'] . ': '. $test['comment']);

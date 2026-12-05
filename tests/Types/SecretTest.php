@@ -2,28 +2,31 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests\Types;
 
+use ParagonIE\Paserk\Types\Sid;
+use Exception;
+use PHPUnit\Framework\TestCase;
+use ParagonIE\ConstantTime\Base64UrlSafe;
+use ParagonIE\Paserk\PaserkException;
+use ParagonIE\Paserk\Types\SecretType;
+use ParagonIE\Paseto\Exception\{
+    InvalidVersionException,
+    PasetoException
+};
 use ParagonIE\Paseto\Keys\Base\{
     AsymmetricPublicKey,
     AsymmetricSecretKey
 };
 use ParagonIE\Paseto\Keys\Version3\{
-    AsymmetricPublicKey as V3AsymmetricPublicKey,
     AsymmetricSecretKey as V3AsymmetricSecretKey
 };
 use ParagonIE\Paseto\Keys\Version4\{
-    AsymmetricPublicKey as V4AsymmetricPublicKey,
     AsymmetricSecretKey as V4AsymmetricSecretKey
 };
-use ParagonIE\Paserk\PaserkException;
-use ParagonIE\Paseto\Exception\InvalidVersionException;
-use ParagonIE\Paseto\Exception\PasetoException;
 use ParagonIE\Paseto\Protocol\{
-    Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
-use PHPUnit\Framework\TestCase;
-use ParagonIE\Paserk\Types\SecretType;
-use Exception;
 
 /**
  * Class PublicTest
@@ -53,6 +56,7 @@ class SecretTest extends TestCase
      * @throws PaserkException
      * @throws InvalidVersionException
      * @throws PasetoException
+     * @throws Exception
      */
     public function testEncodeDecode()
     {
@@ -66,6 +70,72 @@ class SecretTest extends TestCase
                 $decoded->encode(),
                 'Key encoding failed: ' . $encoded
             );
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV5EncodeDecodeAndId(): void
+    {
+        $version = new Version5();
+        $type = new SecretType($version);
+        $key = AsymmetricSecretKey::newVersionKey(str_repeat('S', 32), $version);
+        $encoded = $type->encode($key);
+        $this->assertSame(
+            'k5' . '.secret.' . Base64UrlSafe::encodeUnpadded($key->raw()),
+            $encoded
+        );
+        $this->assertSame($key->raw(), $type->decode($encoded)->raw());
+        $this->assertSame(Sid::encodeSecret($key), $type->id($key));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV5RejectInvalidKeyLengths(): void
+    {
+        $type = new SecretType(new Version5());
+        foreach ([0, 31, 33, 64] as $length) {
+            try {
+                $type->decode('k5.secret.' . Base64UrlSafe::encodeUnpadded(str_repeat('x', $length)));
+                $this->fail('Accepted a key with invalid length: ' . $length);
+            } catch (PaserkException $ex) {
+                $this->assertNotSame('', $ex->getMessage());
+            }
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV6EncodeDecodeAndId(): void
+    {
+        $version = new Version6();
+        $type = new SecretType($version);
+        $key = AsymmetricSecretKey::newVersionKey(str_repeat('S', 32), $version);
+        $encoded = $type->encode($key);
+        $this->assertSame(
+            'k6' . '.secret.' . Base64UrlSafe::encodeUnpadded($key->raw()),
+            $encoded
+        );
+        $this->assertSame($key->raw(), $type->decode($encoded)->raw());
+        $this->assertSame(Sid::encodeSecret($key), $type->id($key));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV6RejectInvalidKeyLengths(): void
+    {
+        $type = new SecretType(new Version6());
+        foreach ([0, 31, 33, 64] as $length) {
+            try {
+                $type->decode('k6.secret.' . Base64UrlSafe::encodeUnpadded(str_repeat('x', $length)));
+                $this->fail('Accepted a key with invalid length: ' . $length);
+            } catch (PaserkException $ex) {
+                $this->assertNotSame('', $ex->getMessage());
+            }
         }
     }
 }

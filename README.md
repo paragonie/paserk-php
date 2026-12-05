@@ -146,3 +146,39 @@ string(51) "k4.lid.x02pbCFhqST8zwglBrGujXOKaNdFBccWlLQQ7JspiY3_"
     - [x] [`pie`](https://github.com/paseto-standard/paserk/blob/master/operations/Wrap/pie.md)
 - [x] [`secret-pw`](https://github.com/paseto-standard/paserk/blob/master/types/secret-pw.md)
     * (Requires ext-sodium for v2/v4 keys, due to Argon2id)
+
+## Protocol versions 5 and 6
+
+Version 5 and 6 support requires a PASETO dependency that provides
+`ParagonIE\Paseto\Protocol\Version5` and `Version6`, including the corresponding
+key classes, and `paragonie/pqcrypto_compat` with ML-DSA, ML-KEM-1024 and X-Wing.
+The existing PASETO 3.5 distribution does not provide these protocols. During
+development, use the updated PASETO checkout through a local Composer path
+repository. Installing the older dependency alone does not enable these versions.
+
+Pass the protocol explicitly to select the new versions. Existing PASERK type
+constructors continue to default to version 4:
+
+```php
+$version = new \ParagonIE\Paseto\Protocol\Version6();
+$key = \ParagonIE\Paseto\Keys\SymmetricKey::generate($version);
+$local = new \ParagonIE\Paserk\Types\Local($version);
+$serialized = $local->encode($key); // k6.local.…
+$restored = $local->decode($serialized);
+```
+
+Both versions support `local`, `public`, `secret`, their identifiers, PIE wrapping,
+password wrapping, and sealing. Secret PASERKs store 32-byte ML-DSA seeds;
+version 5 uses ML-DSA-87 and version 6 uses ML-DSA-44. Public PASERKs store raw
+verification keys of 2592 and 1312 bytes respectively.
+
+Sealing uses separate KEM keys rather than the signing keys used for public
+tokens. Generate them with `SealingSecretKey::generate($version)` and use
+`Seal::fromSecretKey($secretKey)` to seal and unseal symmetric keys. Version 5
+uses ML-KEM-1024, and version 6 uses X-Wing. The sealing secret key object stores
+the KEM's key generation seed (64 bytes for ML-KEM-1024, 32 bytes for X-Wing).
+These KEM keys cannot be converted to PASETO signing keys.
+
+Version 6 password wrapping supports Argon2id parallelism 1 through libsodium;
+other parallelism values are rejected. Versions cannot be mixed when wrapping,
+sealing, or decoding keys.

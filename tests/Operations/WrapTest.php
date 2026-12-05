@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests\Operations;
 
+use ParagonIE\ConstantTime\Base64UrlSafe;
 use ParagonIE\Paserk\Operations\Wrap;
 use ParagonIE\Paserk\Operations\Wrap\Pie;
 use ParagonIE\Paseto\Keys\AsymmetricSecretKey;
@@ -69,4 +70,17 @@ class WrapTest extends TestCase
             );
         }
     }
+
+    public function testWrapPieV3LeadingZeroScalar()
+    {
+        $version = new Version3();
+        $scalar = str_repeat("\0", 47) . "\x01";
+        $encoded = Base64UrlSafe::encodeUnpadded($scalar);
+        $secret = AsymmetricSecretKey::fromEncodedString($encoded, $version);
+        $wrapper = new Wrap(new Pie(new SymmetricKey(str_repeat('W', 32), $version)));
+
+        $wrapped = $wrapper->secretWrap($secret);
+        $this->assertSame($encoded, $wrapper->secretUnwrap($wrapped)->encode());
+    }
+
 }

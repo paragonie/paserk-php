@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests\KAT;
 
+use InvalidArgumentException;
 use Exception;
 use FG\ASN1\Exception\ParserException;
 use ParagonIE\ConstantTime\Hex;
@@ -16,7 +17,9 @@ use RangeException;
 use SodiumException;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 
 /**
@@ -24,14 +27,24 @@ use ParagonIE\Paseto\Protocol\{
  */
 class SidTest extends KnownAnswers
 {
-    public function testV3()
+    public function testV3(): void
     {
         $this->doJsonTest(new Version3(), 'k3.sid.json');
     }
 
-    public function testV4()
+    public function testV4(): void
     {
         $this->doJsonTest(new Version4(), 'k4.sid.json');
+    }
+
+    public function testV5(): void
+    {
+        $this->doJsonTest(new Version5(), 'k5.sid.json');
+    }
+
+    public function testV6(): void
+    {
+        $this->doJsonTest(new Version6(), 'k6.sid.json');
     }
 
     /**
@@ -63,7 +76,8 @@ class SidTest extends KnownAnswers
                     $secretkey = $this->getSecretKey($version, $test['key']);
                     Sid::encodeSecret($secretkey);
                     $this->fail($test['name'] . ': '. $test['comment']);
-                } catch (ParserException | RangeException | PasetoException | PaserkException $ex) {
+                } catch (InvalidArgumentException | ParserException | RangeException | PasetoException | PaserkException $ex) {
+                    $this->addToAssertionCount(1);
                 }
                 continue;
             } else {

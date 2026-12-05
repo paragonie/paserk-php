@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests\KAT;
 
+use InvalidArgumentException;
 use Exception;
 use FG\ASN1\Exception\ParserException;
 use ParagonIE\ConstantTime\Hex;
@@ -14,7 +15,9 @@ use ParagonIE\Paseto\ProtocolInterface;
 use RangeException;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 
 /**
@@ -22,14 +25,24 @@ use ParagonIE\Paseto\Protocol\{
  */
 class PublicTest extends KnownAnswers
 {
-    public function testV3()
+    public function testV3(): void
     {
         $this->doJsonTest(new Version3(), 'k3.public.json');
     }
 
-    public function testV4()
+    public function testV4(): void
     {
         $this->doJsonTest(new Version4(), 'k4.public.json');
+    }
+
+    public function testV5(): void
+    {
+        $this->doJsonTest(new Version5(), 'k5.public.json');
+    }
+
+    public function testV6(): void
+    {
+        $this->doJsonTest(new Version6(), 'k6.public.json');
     }
 
     /**
@@ -57,7 +70,8 @@ class PublicTest extends KnownAnswers
                     try {
                         $public->decode($test['paserk']);
                         $this->fail($test['name'] . ': ' . $test['comment']);
-                    } catch (ParserException | RangeException | PasetoException | PaserkException $ex) {
+                    } catch (InvalidArgumentException | ParserException | RangeException | PasetoException | PaserkException $ex) {
+                        $this->addToAssertionCount(1);
                     }
                     continue;
                 }
@@ -66,7 +80,8 @@ class PublicTest extends KnownAnswers
                     $publickey = $this->getPublicKey($version, $test['key']);
                     $public->encode($publickey);
                     $this->fail($test['name'] . ': '. $test['comment']);
-                } catch (ParserException | RangeException | PasetoException | PaserkException $ex) {
+                } catch (InvalidArgumentException | ParserException | RangeException | PasetoException | PaserkException $ex) {
+                    $this->addToAssertionCount(1);
                 }
                 continue;
             }
@@ -77,6 +92,7 @@ class PublicTest extends KnownAnswers
                 $public->encode($publickey),
                 $test['name']
             );
+            $this->assertSame($publickey->encode(), $public->decode($test['paserk'])->encode(), $test['name']);
         }
     }
 }

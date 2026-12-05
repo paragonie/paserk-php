@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Operations\Key;
 
+use Exception;
+use TypeError;
 use ParagonIE\ConstantTime\{
     Base64UrlSafe,
     Binary,
@@ -9,14 +11,18 @@ use ParagonIE\ConstantTime\{
 };
 use ParagonIE\EasyECC\Exception\InvalidPublicKeyException;
 use ParagonIE\Paserk\PaserkException;
+use ParagonIE\Paseto\ProtocolInterface;
 use ParagonIE\Paseto\Keys\AsymmetricPublicKey;
-use Exception;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
-use ParagonIE\Paseto\ProtocolInterface;
-use TypeError;
+use function
+    hash_equals,
+    in_array,
+    strlen;
 
 /**
  * Class SealingPublicKey
@@ -24,6 +30,28 @@ use TypeError;
  */
 class SealingPublicKey extends AsymmetricPublicKey
 {
+    public function __construct(string $keyData, ?ProtocolInterface $protocol = null)
+    {
+        $protocol ??= new Version4();
+        $length = match ($protocol::header()) {
+            'v5' => 1568,
+            'v6' => 1216,
+            default => null,
+        };
+        if ($length !== null && strlen($keyData) !== $length) {
+            throw new PaserkException('Invalid sealing key length');
+        }
+        parent::__construct($keyData, $protocol);
+    }
+
+    public function encode(): string
+    {
+        if (in_array($this->protocol::header(), ['v5', 'v6'], true)) {
+            return Base64UrlSafe::encodeUnpadded($this->key);
+        }
+        return parent::encode();
+    }
+
     /**
      * @return AsymmetricPublicKey
      *
@@ -32,6 +60,9 @@ class SealingPublicKey extends AsymmetricPublicKey
      */
     public function toPasetoKey(): AsymmetricPublicKey
     {
+        if (in_array($this->protocol::header(), ['v5', 'v6'], true)) {
+            throw new PaserkException('KEM keys cannot be used as PASETO signing keys');
+        }
         return new AsymmetricPublicKey(
             $this->key,
             $this->protocol
@@ -48,13 +79,16 @@ class SealingPublicKey extends AsymmetricPublicKey
      * @throws Exception
      * @throws TypeError
      */
-    public static function fromEncodedString(string $encoded, ProtocolInterface $version = null): self
+    public static function fromEncodedString(string $encoded, ?ProtocolInterface $version = null): self
     {
         if (!$version) {
             $version = new Version4();
         }
         if (hash_equals($version::header(), Version3::HEADER)) {
             return static::fromEncodedStringV3($encoded, $version);
+        }
+        if (in_array($version::header(), ['v5', 'v6'], true)) {
+            return new static(Base64UrlSafe::decodeNoPadding($encoded), $version);
         }
         return static::fromEncodedStringV4($encoded, $version);
     }

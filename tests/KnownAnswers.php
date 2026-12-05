@@ -7,7 +7,9 @@ use ParagonIE\Paseto\ProtocolInterface;
 use PHPUnit\Framework\TestCase;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use Exception;
 
@@ -22,7 +24,7 @@ abstract class KnownAnswers extends TestCase
     public function setUp(): void
     {
         $this->dir = __DIR__ . '/test-vectors';
-        $this->versions = [new Version3, new Version4];
+        $this->versions = [new Version3, new Version4, new Version5, new Version6];
     }
 
     /**
@@ -71,6 +73,8 @@ abstract class KnownAnswers extends TestCase
         return match ($header) {
             'v3', 'k3' => new Version3(),
             'v4', 'k4' => new Version4(),
+            'v5', 'k5' => new Version5(),
+            'v6', 'k6' => new Version6(),
             default => throw new Exception("Unknown protocol: $test"),
         };
     }

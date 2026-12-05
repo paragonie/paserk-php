@@ -2,12 +2,15 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests;
 
+use ParagonIE\Paserk\PaserkException;
+use PHPUnit\Framework\TestCase;
 use ParagonIE\Paserk\Util;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
-use PHPUnit\Framework\TestCase;
 
 /**
  * Class UtilTest
@@ -17,9 +20,14 @@ use PHPUnit\Framework\TestCase;
  */
 class UtilTest extends TestCase
 {
+    /**
+     * @throws PaserkException
+     */
     public function testGetPaserkHeader()
     {
         $this->assertSame('k3', Util::getPaserkHeader(new Version3()));
         $this->assertSame('k4', Util::getPaserkHeader(new Version4()));
+        $this->assertSame('k5', Util::getPaserkHeader(new Version5()));
+        $this->assertSame('k6', Util::getPaserkHeader(new Version6()));
     }
 }

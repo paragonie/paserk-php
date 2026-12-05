@@ -2,27 +2,32 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Operations\Wrap;
 
+use Exception;
+use SodiumException;
 use ParagonIE\ConstantTime\{
     Base64UrlSafe,
     Binary
 };
-use ParagonIE\Paseto\KeyInterface;
-use ParagonIE\Paseto\Keys\{
-    AsymmetricSecretKey,
-    Base\SymmetricKey
-};
-use ParagonIE\Paseto\ProtocolInterface;
-use ParagonIE\Paseto\Protocol\{
-    Version3,
-    Version4
-};
 use ParagonIE\Paserk\{
-    Operations\WrapInterface,
     PaserkException,
     Util
 };
-use Exception;
-use SodiumException;
+use ParagonIE\Paserk\Operations\WrapInterface;
+use ParagonIE\Paserk\Operations\Key\SealingSecretKey;
+use ParagonIE\Paseto\{
+    KeyInterface,
+    ProtocolInterface
+};
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricSecretKey,
+    SymmetricKey
+};
+use ParagonIE\Paseto\Protocol\{
+    Version3,
+    Version4,
+    Version5,
+    Version6
+};
 use function
     array_slice,
     chunk_split,
@@ -33,7 +38,10 @@ use function
     in_array,
     openssl_decrypt,
     openssl_encrypt,
-    random_bytes;
+    random_bytes,
+    sodium_crypto_generichash,
+    sodium_crypto_stream_xchacha20_xor,
+    strlen;
 
 /**
  * Class Pie
@@ -87,10 +95,21 @@ class Pie implements WrapInterface
         // Step 1: Algorithm Lucidity
         $this->throwIfVersionsMismatch($key->getProtocol());
         $protocol = $key->getProtocol();
-        if ($protocol instanceof Version3) {
+        $type = $key instanceof AsymmetricSecretKey ? 'secret-wrap' : 'local-wrap';
+        if (!($key instanceof AsymmetricSecretKey) && !($key instanceof SymmetricKey)) {
+            throw new PaserkException('Invalid key type');
+        }
+        $expected = Util::getPaserkHeader($protocol) . '.' . $type . '.pie.';
+        if (!hash_equals($expected, $header)) {
+            throw new PaserkException('Invalid wrapping header');
+        }
+        if (in_array($protocol::header(), ['v5', 'v6'], true) && (strlen($key->raw()) !== 32 || $key instanceof SealingSecretKey)) {
+            throw new PaserkException('Plaintext key must be 32 bytes');
+        }
+        if ($protocol instanceof Version3 || $protocol instanceof Version5) {
             return $this->wrapKeyV3($header, $key);
         }
-        if ($protocol instanceof Version4) {
+        if ($protocol instanceof Version4 || $protocol instanceof Version6) {
             return $this->wrapKeyV4($header, $key);
         }
         throw new PaserkException('Unknown key version');
@@ -122,7 +141,7 @@ class Pie implements WrapInterface
             hash_hmac('sha384', self::DOMAIN_SEPARATION_AUTH . $n, $this->wrappingKey->raw(), true),
             /// @SPEC DETAIL:             ^ must be 0x81
             0,
-            32
+            $this->getProtocol() instanceof Version5 ? 48 : 32
         );
 
         // Step 5:
@@ -225,6 +244,9 @@ class Pie implements WrapInterface
         // Step 1: Algorithm Lucidity
         // First, assert the version is correct.
         $pieces = explode('.', $wrapped);
+        if (count($pieces) !== 4 || !in_array($pieces[1], ['local-wrap', 'secret-wrap'], true)) {
+            throw new PaserkException('Invalid wrapped key');
+        }
         $version = Util::getPasetoVersion($pieces[0]);
         $this->throwIfVersionsMismatch($version);
 
@@ -233,7 +255,15 @@ class Pie implements WrapInterface
             throw new PaserkException('Key is not wrapped with the PIE key-wrapping protocol');
         }
         $header = implode('.', array_slice($pieces, 0, 3)) . '.';
-        if ($pieces[0] === 'k3') {
+        if (in_array($pieces[0], ['k5', 'k6'], true)) {
+            $decoded = Base64UrlSafe::decodeNoPadding($pieces[3]);
+            if (Binary::safeStrlen($decoded) !== ($pieces[0] === 'k5' ? 112 : 96)) {
+                throw new PaserkException('Invalid wrapped key length');
+            }
+            $bytes = $pieces[0] === 'k5'
+                ? $this->unwrapKeyV3($header, $pieces[3])
+                : $this->unwrapKeyV4($header, $pieces[3]);
+        } elseif ($pieces[0] === 'k3') {
             // We're in v1 or v3 mode.
             $bytes = $this->unwrapKeyV3($header, $pieces[3]);
             if ($pieces[1] === 'secret-wrap') {
@@ -268,7 +298,7 @@ class Pie implements WrapInterface
             return new SymmetricKey($bytes, $version);
         }
         if (hash_equals($pieces[1], 'secret-wrap')) {
-            return new AsymmetricSecretKey($bytes, $version);
+            return AsymmetricSecretKey::newVersionKey($bytes, $version);
         }
 
         // Final step: Abort if unknown wrapping type.
@@ -306,7 +336,7 @@ class Pie implements WrapInterface
             ),
             /// @SPEC DETAIL: Must be 0x81
             0,
-            32
+            $this->getProtocol() instanceof Version5 ? 48 : 32
         );
 
         // Step 3:

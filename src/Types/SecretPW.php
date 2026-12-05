@@ -2,22 +2,22 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Types;
 
+use SodiumException;
 use ParagonIE\HiddenString\HiddenString;
 use ParagonIE\Paserk\{
     ConstraintTrait,
-    Operations\PBKW,
     PaserkException,
     PaserkTypeInterface,
     Util
 };
+use ParagonIE\Paserk\Operations\PBKW;
 use ParagonIE\Paseto\{
-    Exception\InvalidVersionException,
     KeyInterface,
-    Keys\AsymmetricSecretKey,
     ProtocolCollection,
     ProtocolInterface
 };
-use SodiumException;
+use ParagonIE\Paseto\Exception\InvalidVersionException;
+use ParagonIE\Paseto\Keys\Base\AsymmetricSecretKey;
 use function
     array_key_exists,
     explode;

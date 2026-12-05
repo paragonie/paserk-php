@@ -2,17 +2,26 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests\Operations;
 
+use Exception;
+use PHPUnit\Framework\TestCase;
 use ParagonIE\HiddenString\HiddenString;
-use ParagonIE\Paserk\Operations\PBKW;
 use ParagonIE\Paserk\PaserkException;
-use ParagonIE\Paseto\Keys\AsymmetricSecretKey;
-use ParagonIE\Paseto\Keys\SymmetricKey;
-use ParagonIE\Paseto\Protocol\{
-    Version3,
-    Version4
+use ParagonIE\Paserk\Operations\PBKW;
+use ParagonIE\Paserk\Operations\PBKW\{
+    PBKWv5,
+    PBKWv6
 };
 use ParagonIE\Paseto\ProtocolInterface;
-use PHPUnit\Framework\TestCase;
+use ParagonIE\Paseto\Keys\{
+    AsymmetricSecretKey,
+    SymmetricKey
+};
+use ParagonIE\Paseto\Protocol\{
+    Version3,
+    Version4,
+    Version5,
+    Version6
+};
 
 /**
  * Class PBKWTest
@@ -35,6 +44,7 @@ class PBKWTest extends TestCase
 
     /**
      * @throws PaserkException
+     * @throws Exception
      */
     public function testWrap()
     {
@@ -60,5 +70,58 @@ class PBKWTest extends TestCase
             $su = $pbkw->secretPwUnwrap($sw, $password);
             $this->assertSame($su->encode(), $secretKey->encode());
         }
+    }
+
+    public function testV5RejectInvalidPayload(): void
+    {
+        $wrapper = new PBKWv5();
+        $this->expectException(PaserkException::class);
+        $wrapper->unwrapWithPassword('k5.secret-pw.', '', new HiddenString('test'));
+    }
+
+    public function testV5RejectInvalidHeader(): void
+    {
+        $wrapper = new PBKWv5();
+        $this->expectException(PaserkException::class);
+        $wrapper->unwrapWithPassword('k4.local-pw.', '', new HiddenString('test'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV5RejectOtherVersion(): void
+    {
+        $this->expectException(PaserkException::class);
+        PBKW::forVersion(new Version5())->localPwWrap(
+            new SymmetricKey(str_repeat('K', 32), new Version6()),
+            new HiddenString('test')
+        );
+    }
+
+    public function testV6RejectInvalidPayload(): void
+    {
+        $wrapper = new PBKWv6();
+        $this->expectException(PaserkException::class);
+        $wrapper->unwrapWithPassword('k6.secret-pw.', '', new HiddenString('test'));
+    }
+
+    public function testV6RejectInvalidHeader(): void
+    {
+        $wrapper = new PBKWv6();
+        $this->expectException(PaserkException::class);
+        $wrapper->unwrapWithPassword('k4.local-pw.', '', new HiddenString('test'));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV6RejectOtherVersion(): void
+    {
+        $wrapper = new PBKWv6();
+        $this->expectException(PaserkException::class);
+        PBKW::forVersion(new Version6())->localPwWrap(
+            new SymmetricKey(str_repeat('K', 32), new Version5()),
+            new HiddenString('test')
+        );
     }
 }
