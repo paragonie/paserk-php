@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Types;
 
+use Exception;
+use SodiumException;
 use ParagonIE\ConstantTime\{
     Base64,
     Base64UrlSafe,
@@ -13,20 +15,20 @@ use ParagonIE\Paserk\{
     PaserkTypeInterface,
     Util
 };
+use ParagonIE\Paserk\Operations\Key\SealingSecretKey;
 use ParagonIE\Paseto\{
-    Exception\InvalidVersionException,
     KeyInterface,
-    Keys\AsymmetricSecretKey,
     ProtocolCollection,
     ProtocolInterface
 };
-use Exception;
-use SodiumException;
+use ParagonIE\Paseto\Exception\InvalidVersionException;
+use ParagonIE\Paseto\Keys\Base\AsymmetricSecretKey;
 use function
     count,
     explode,
     hash_equals,
-    implode;
+    implode,
+    in_array;
 
 /**
  * Class SecretType
@@ -69,9 +71,11 @@ class SecretType implements PaserkTypeInterface
         $this->throwIfInvalidProtocol($version);
         /// @SPEC DETAIL: Algorithm Lucidity
 
-        $rawKey = Base64UrlSafe::decode($pieces[2]);
+        $rawKey = in_array($pieces[0], ['k5', 'k6'], true)
+            ? Base64UrlSafe::decodeNoPadding($pieces[2])
+            : Base64UrlSafe::decode($pieces[2]);
         $this->throwIfWrongKeyLength($version, Binary::safeStrlen($rawKey));
-        return new AsymmetricSecretKey($rawKey, $version);
+        return AsymmetricSecretKey::newVersionKey($rawKey, $version);
     }
 
     /**
@@ -85,15 +89,23 @@ class SecretType implements PaserkTypeInterface
     public function encode(KeyInterface $key): string
     {
         if (!($key instanceof AsymmetricSecretKey)) {
-            throw new PaserkException('Only symmetric keys can be serialized as kx.local.');
+            throw new PaserkException('Only asymmetric secret keys can be serialized as kx.secret.');
         }
         $this->throwIfInvalidProtocol($key->getProtocol());
         /// @SPEC DETAIL: Algorithm Lucidity
 
         $version = Util::getPaserkHeader($key->getProtocol());
+        if (
+            in_array($version, ['k5', 'k6'], true)
+            && ($key instanceof SealingSecretKey)
+        ) {
+            throw new PaserkException('KEM keys cannot be serialized as signing keys');
+        }
         switch ($version) {
             case 'k3':
             case 'k4':
+            case 'k5':
+            case 'k6':
                 $this->throwIfWrongKeyLength(
                     $key->getProtocol(),
                     Binary::safeStrlen($key->raw())
@@ -146,6 +158,12 @@ class SecretType implements PaserkTypeInterface
                 break;
             case 'v4':
                 if ($length === 64) {
+                    return;
+                }
+                break;
+            case 'v5':
+            case 'v6':
+                if ($length === 32) {
                     return;
                 }
                 break;

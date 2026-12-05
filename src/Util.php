@@ -2,12 +2,14 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk;
 
+use SodiumException;
+use ParagonIE\Paseto\ProtocolInterface;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
-use ParagonIE\Paseto\ProtocolInterface;
-use SodiumException;
 
 /**
  * Class Util
@@ -29,6 +31,8 @@ class Util
         return match ($version) {
             'k3' => new Version3(),
             'k4' => new Version4(),
+            'k5' => new Version5(),
+            'k6' => new Version6(),
             default => throw new PaserkException('Invalid version provided'),
         };
     }
@@ -47,6 +51,12 @@ class Util
         }
         if ($pasetoVersion instanceof Version4) {
             return 'k4';
+        }
+        if ($pasetoVersion instanceof Version5) {
+            return 'k5';
+        }
+        if ($pasetoVersion instanceof Version6) {
+            return 'k6';
         }
         throw new PaserkException('Invalid version provided');
     }

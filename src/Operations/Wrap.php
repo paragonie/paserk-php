@@ -2,15 +2,17 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Operations;
 
-use ParagonIE\Paserk\PaserkException;
-use ParagonIE\Paserk\Util;
-use ParagonIE\Paseto\Keys\{
-    AsymmetricSecretKey,
-    Base\SymmetricKey as BaseSymmetricKey,
-    SymmetricKey
+use TypeError;
+use ParagonIE\Paserk\{
+    PaserkException,
+    Util
 };
 use ParagonIE\Paseto\ProtocolInterface;
-use TypeError;
+use ParagonIE\Paseto\Keys\SymmetricKey;
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricSecretKey,
+    SymmetricKey as BaseSymmetricKey
+};
 
 /**
  * Class Wrap

@@ -2,22 +2,24 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Operations;
 
+use TypeError;
 use ParagonIE\HiddenString\HiddenString;
+use ParagonIE\Paserk\PaserkException;
 use ParagonIE\Paserk\Operations\PBKW\{
     PBKWv3,
-    PBKWv4
+    PBKWv4,
+    PBKWv5,
+    PBKWv6
 };
-use ParagonIE\Paserk\PaserkException;
-use ParagonIE\Paseto\Keys\Base\{
-    AsymmetricSecretKey as BaseAsymmetricSecretKey,
-    SymmetricKey as BaseSymmetricKey
-};
+use ParagonIE\Paseto\ProtocolInterface;
 use ParagonIE\Paseto\Keys\{
     AsymmetricSecretKey,
     SymmetricKey
 };
-use ParagonIE\Paseto\ProtocolInterface;
-use TypeError;
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricSecretKey as BaseAsymmetricSecretKey,
+    SymmetricKey as BaseSymmetricKey
+};
 use function
     array_pop,
     explode,
@@ -54,6 +56,10 @@ class PBKW
         switch ($version::header()) {
             case 'v3':
                 return new PBKW(new PBKWv3());
+            case 'v5':
+                return new PBKW(new PBKWv5());
+            case 'v6':
+                return new PBKW(new PBKWv6());
             case 'v4':
                 return new PBKW(new PBKWv4());
         }

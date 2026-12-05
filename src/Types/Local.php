@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Types;
 
+use SodiumException;
 use ParagonIE\ConstantTime\{
     Base64UrlSafe,
     Binary
@@ -13,19 +14,22 @@ use ParagonIE\Paserk\{
     Util
 };
 use ParagonIE\Paseto\{
-    Exception\InvalidVersionException,
-    Exception\PasetoException,
     KeyInterface,
-    Keys\Base\SymmetricKey as BaseSymmetricKey,
-    Keys\SymmetricKey,
     ProtocolCollection,
     ProtocolInterface
 };
-use SodiumException;
+use ParagonIE\Paseto\Exception\{
+    InvalidVersionException,
+    PasetoException
+};
+use ParagonIE\Paseto\Keys\SymmetricKey;
+use ParagonIE\Paseto\Keys\Base\SymmetricKey as BaseSymmetricKey;
 use function
     count,
     explode,
-    implode;
+    hash_equals,
+    implode,
+    in_array;
 
 /**
  * Class Local
@@ -60,7 +64,13 @@ class Local implements PaserkTypeInterface
         $this->throwIfInvalidProtocol($key->getProtocol());
         /// @SPEC DETAIL: Algorithm Lucidity
 
-        if (Binary::safeStrlen($key->raw()) < 32) {
+        $length = Binary::safeStrlen($key->raw());
+        if ($length < 32
+            || (
+                in_array($key->getProtocol()::header(), ['v5', 'v6'], true)
+                && $length !== 32
+            )
+        ) {
             throw new PaserkException("Symmetric keys must be 256-bit");
         }
 
@@ -87,8 +97,11 @@ class Local implements PaserkTypeInterface
         $version = Util::getPasetoVersion($pieces[0]);
         $this->throwIfInvalidProtocol($version);
         /// @SPEC DETAIL: Algorithm Lucidity
-        $decoded = Base64UrlSafe::decode($pieces[2]);
-        if (Binary::safeStrlen($decoded) < 32) {
+        $decoded = in_array($pieces[0], ['k5', 'k6'], true)
+            ? Base64UrlSafe::decodeNoPadding($pieces[2])
+            : Base64UrlSafe::decode($pieces[2]);
+        $length = Binary::safeStrlen($decoded);
+        if ($length < 32 || (in_array($pieces[0], ['k5', 'k6'], true) && $length !== 32)) {
             throw new PaserkException("Symmetric keys must be 256-bit");
         }
 

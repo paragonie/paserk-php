@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk;
 
+use SodiumException;
 use ParagonIE\ConstantTime\{
     Base64UrlSafe,
     Binary
@@ -11,12 +12,13 @@ use ParagonIE\Paserk\Types\{
     Pid,
     Sid
 };
+use ParagonIE\Paseto\ProtocolInterface;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
-use ParagonIE\Paseto\ProtocolInterface;
-use SodiumException;
 use function
     hash,
     sodium_crypto_generichash;
@@ -54,13 +56,13 @@ trait IdCommonTrait
     public static function encode(ProtocolInterface $version, string $paserk): string
     {
         $header = Util::getPaserkHeader($version) . '.' . self::getTypeLabel() . '.';
-        if ($version instanceof Version3) {
+        if ($version instanceof Version3 || $version instanceof Version5) {
             $hash = Binary::safeSubstr(
                 hash('sha384', $header . $paserk, true),
                 0,
                 33
             );
-        } elseif ($version instanceof Version4) {
+        } elseif ($version instanceof Version4 || $version instanceof Version6) {
             $hash = sodium_crypto_generichash(
                 $header . $paserk,
                 '',

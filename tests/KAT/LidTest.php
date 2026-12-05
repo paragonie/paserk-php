@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Tests\KAT;
 
+use Exception;
 use ParagonIE\ConstantTime\Hex;
 use ParagonIE\Paserk\PaserkException;
 use ParagonIE\Paserk\Tests\KnownAnswers;
@@ -15,7 +16,9 @@ use ParagonIE\Paseto\ProtocolInterface;
 use SodiumException;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 
 /**
@@ -23,14 +26,24 @@ use ParagonIE\Paseto\Protocol\{
  */
 class LidTest extends KnownAnswers
 {
-    public function testV3()
+    public function testV3(): void
     {
         $this->doJsonTest(new Version3(), 'k3.lid.json');
     }
 
-    public function testV4()
+    public function testV4(): void
     {
         $this->doJsonTest(new Version4(), 'k4.lid.json');
+    }
+
+    public function testV5(): void
+    {
+        $this->doJsonTest(new Version5(), 'k5.lid.json');
+    }
+
+    public function testV6(): void
+    {
+        $this->doJsonTest(new Version6(), 'k6.lid.json');
     }
 
     /**
@@ -38,6 +51,7 @@ class LidTest extends KnownAnswers
      * @throws PaserkException
      * @throws InvalidVersionException
      * @throws PasetoException
+     * @throws Exception
      */
     protected function genericTest(ProtocolInterface $version, string $name, array $tests): void
     {

@@ -14,7 +14,9 @@ use ParagonIE\Paserk\Operations\Key\{
 use Throwable;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use ParagonIE\Paseto\ProtocolInterface;
 
@@ -23,14 +25,24 @@ use ParagonIE\Paseto\ProtocolInterface;
  */
 class SealTest extends KnownAnswers
 {
-    public function testV3()
+    public function testV3(): void
     {
         $this->doJsonTest(new Version3(), 'k3.seal.json');
     }
 
-    public function testV4()
+    public function testV4(): void
     {
         $this->doJsonTest(new Version4(), 'k4.seal.json');
+    }
+
+    public function testV5(): void
+    {
+        $this->doJsonTest(new Version5(), 'k5.seal.json');
+    }
+
+    public function testV6(): void
+    {
+        $this->doJsonTest(new Version6(), 'k6.seal.json');
     }
 
     /**
@@ -52,6 +64,7 @@ class SealTest extends KnownAnswers
                 try {
                     $processor->decode($test['paserk']);
                 } catch (Throwable $exception) {
+                    $this->addToAssertionCount(1);
                     continue;
                 }
                 $this->fail($name . ' > ' . $test['name'] . ': '. $test['comment']);

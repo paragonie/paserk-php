@@ -2,21 +2,24 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Operations;
 
-use ParagonIE\Paserk\Operations\PKE\{
-    PKEv3,
-    PKEv4
-};
+use ParagonIE\Paserk\PaserkException;
 use ParagonIE\Paserk\Operations\Key\{
     SealingPublicKey,
     SealingSecretKey
 };
-use ParagonIE\Paserk\PaserkException;
-use ParagonIE\Paseto\Keys\Base\SymmetricKey;
+use ParagonIE\Paserk\Operations\PKE\{
+    PKEv3,
+    PKEv4,
+    PKEv5,
+    PKEv6
+};
 use ParagonIE\Paseto\ProtocolInterface;
+use ParagonIE\Paseto\Keys\Base\SymmetricKey;
 use function
     array_pop,
     count,
     explode,
+    hash_equals,
     implode;
 
 /**
@@ -44,6 +47,8 @@ class PKE
         return match ($this->version::header()) {
             'v3' => new PKEv3(),
             'v4' => new PKEv4(),
+            'v5' => new PKEv5(),
+            'v6' => new PKEv6(),
             default => throw new PaserkException(
                 'Unknown version: ' . $this->version::header()
             ),

@@ -2,25 +2,31 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Types;
 
+use Exception;
+use SodiumException;
 use ParagonIE\Paserk\{
     ConstraintTrait,
     PaserkException,
     PaserkTypeInterface,
     Util
 };
-use ParagonIE\Paseto\{Exception\InvalidVersionException,
-    Exception\PasetoException,
+use ParagonIE\Paserk\Operations\Key\SealingPublicKey;
+use ParagonIE\Paseto\{
     KeyInterface,
-    Keys\AsymmetricPublicKey,
     ProtocolCollection,
-    ProtocolInterface};
-use Exception;
-use SodiumException;
+    ProtocolInterface
+};
+use ParagonIE\Paseto\Exception\{
+    InvalidVersionException,
+    PasetoException
+};
+use ParagonIE\Paseto\Keys\Base\AsymmetricPublicKey;
 use function
     count,
     explode,
     hash_equals,
-    implode;
+    implode,
+    strlen;
 
 /**
  * Class PublicType
@@ -77,14 +83,28 @@ class PublicType implements PaserkTypeInterface
     public function encode(KeyInterface $key): string
     {
         if (!($key instanceof AsymmetricPublicKey)) {
-            throw new PaserkException('Only symmetric keys can be serialized as kx.local.');
+            throw new PaserkException('Only asymmetric public keys can be serialized as kx.public.');
         }
         $this->throwIfInvalidProtocol($key->getProtocol());
         /// @SPEC DETAIL: Algorithm Lucidity
 
         $version = Util::getPaserkHeader($key->getProtocol());
+        $length = match ($version) {
+            'k5' => 2592,
+            'k6' => 1312,
+            default => null,
+        };
+        if (
+            $length !== null
+            && (
+                strlen($key->raw()) !== $length
+                || $key instanceof SealingPublicKey
+            )
+        ) {
+            throw new PaserkException('Invalid public key');
+        }
         return match ($version) {
-            'k3', 'k4' => implode('.', [
+            'k3', 'k4', 'k5', 'k6' => implode('.', [
                 $version,
                 self::getTypeLabel(),
                 $key->encode()
