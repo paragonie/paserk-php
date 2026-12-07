@@ -117,13 +117,19 @@ class PBKWv3 implements PBKWInterface
         $nonce = random_bytes(16);
 
         // Step 6:
+        $rawKeyBytes = $key->raw();
+        if ($key instanceof BaseAsymmetricSecretKey && $key->getProtocol() instanceof Version3) {
+            // Get the raw scalar, not a PEM-encoded key.
+            $rawKeyBytes = Base64UrlSafe::decode($key->encode());
+        }
         $edk = openssl_encrypt(
-            $key->raw(),
+            $rawKeyBytes,
             'aes-256-ctr',
             $Ek,
             OPENSSL_RAW_DATA | OPENSSL_NO_PADDING,
             $nonce
         );
+        Util::wipe($rawKeyBytes);
 
         // Step 7:
         $tag = hash_hmac(
