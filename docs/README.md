@@ -46,6 +46,28 @@ This section merely focuses on how to use the PHP implementation.
 For `local-wrap` and `secret-wrap`, the key-wrapping protocols this library implements
 are listed in [this directory](Wrap).
 
+## Password unwrapping limits
+
+`LocalPW` and `SecretPW` check the cost stored in a wrapped key before deriving
+a key from the password. Set the following integer options in the constructor
+from trusted application configuration. A value equal to the limit is allowed.
+A higher cost raises `PaserkException`.
+
+| Versions | Option | Default | Minimum |
+| --- | --- | ---: | ---: |
+| k3, k5 | `max_iterations` (PBKDF2 iterations) | 100,000 | 1 |
+| k4, k6 | `max_opslimit` (Argon2id passes) | 3 | 1 |
+| k4, k6 | `max_memlimit` (Argon2id bytes) | 268,435,456 (256 MiB) | 8,192 |
+
+These limits apply to each decode. Choose them with concurrent requests in
+mind. The encoded payload is also limited to 1,024 characters, allowing for
+legacy k3 secret keys wrapped as PEM.
+
+The wrapping options `iterations`, `opslimit` and `memlimit` are independent.
+If you use higher costs, raise the corresponding limits before decoding
+those keys. The same limit options work as the second argument to
+`PBKW::forVersion()` or the constructor argument to `PBKWv3` through `PBKWv6`.
+
 ## What About the PASERK Operations?
 
 We do not recommend interfacing directly with the PASERK Operations.

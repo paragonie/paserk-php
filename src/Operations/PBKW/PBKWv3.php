@@ -31,10 +31,12 @@ use function
     hash_equals,
     hash_hmac,
     hash_pbkdf2,
+    is_int,
     openssl_decrypt,
     openssl_encrypt,
     pack,
     random_bytes,
+    strlen,
     unpack;
 
 /**
@@ -43,6 +45,23 @@ use function
  */
 class PBKWv3 implements PBKWInterface
 {
+    protected const int DEFAULT_ITERATIONS = 100_000;
+
+    private readonly int $maxIterations;
+
+    /**
+     * @param array{max_iterations?: int, ...} $options Limits for unwrapping.
+     * @throws PaserkException
+     */
+    public function __construct(array $options = [])
+    {
+        $maxIterations = $options['max_iterations'] ?? self::DEFAULT_ITERATIONS;
+        if (!is_int($maxIterations) || $maxIterations < 1 || $maxIterations > 0xffffffff) {
+            throw new PaserkException('Invalid PBKDF2 iteration limit');
+        }
+        $this->maxIterations = $maxIterations;
+    }
+
     /**
      * @return string
      */
@@ -91,7 +110,7 @@ class PBKWv3 implements PBKWInterface
 
         // Step 1:
         $salt = random_bytes(32);
-        $iterations = $options['iterations'] ?? 100000;
+        $iterations = $options['iterations'] ?? self::DEFAULT_ITERATIONS;
         $iterPack = pack('N', $iterations);
 
         // Step 2:
@@ -162,8 +181,17 @@ class PBKWv3 implements PBKWInterface
         string $wrapped,
         HiddenString $password
     ): KeyInterface {
+        if ($header !== static::localHeader() && $header !== static::secretHeader()) {
+            throw new PaserkException('Invalid password wrapping header');
+        }
+        if (strlen($wrapped) > PBKW::MAX_PAYLOAD_LENGTH) {
+            throw new PaserkException('Invalid password wrapped key length');
+        }
         $decoded = Base64UrlSafe::decode($wrapped);
         $decodedLen = Binary::safeStrlen($decoded);
+        if ($decodedLen < 132) {
+            throw new PaserkException('Invalid password wrapped key length');
+        }
 
         // Split into components
         $salt = Binary::safeSubstr($decoded, 0, 32);
@@ -173,6 +201,9 @@ class PBKWv3 implements PBKWInterface
         $tag = Binary::safeSubstr($decoded, $decodedLen - 48, 48);
 
         $iterations = unpack('N', $iterPack)[1];
+        if ($iterations < 1 || $iterations > $this->maxIterations) {
+            throw new PaserkException('Invalid iteration count');
+        }
 
         // Step 2:
         $preKey = hash_pbkdf2('sha384', $password->getString(), $salt, $iterations, 32, true);

@@ -12,7 +12,10 @@ use ParagonIE\Paseto\Keys\AsymmetricSecretKey;
 // First, initialize the wrapper with the password
 $options = [
     'opslimit' => 2,
-    'memlimit' => 67108864 
+    'memlimit' => 67108864,
+    // Reject keys that request more than 2 passes or 64 MiB on decode.
+    'max_opslimit' => 2,
+    'max_memlimit' => 67108864,
 ];
 $wrapper = new SecretPW(new HiddenString('correct horse battery staple'), $options, new Version4());
 
@@ -36,6 +39,9 @@ string(41) "ParagonIE\Paseto\Keys\AsymmetricSecretKey"
 ## Class Definition: `SecretPW`
 
 ### Constructor
+
+See [password unwrapping limits](../README.md#password-unwrapping-limits)
+for the defaults and how to set limits for each version.
 
 ```php
 /**

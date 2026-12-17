@@ -20,7 +20,7 @@ use ParagonIE\Paseto\{
 use SodiumException;
 use function
     array_key_exists,
-    explode;
+    substr;
 
 /**
  * Class LocalPW
@@ -66,13 +66,12 @@ class LocalPW implements PaserkTypeInterface
      */
     public function decode(string $paserk): KeyInterface
     {
-        $pieces = explode('.', $paserk);
-        $header = $pieces[0];
-        $version = Util::getPasetoVersion($header);
+        // Read the version only. PBKW validates the full header before unwrapping.
+        $version = Util::getPasetoVersion(substr($paserk, 0, 2));
         $this->throwIfInvalidProtocol($version);
         /// @SPEC DETAIL: Algorithm Lucidity
 
-        $pbkw = PBKW::forVersion($version);
+        $pbkw = PBKW::forVersion($version, $this->options);
 
         return $pbkw->localPwUnwrap($paserk, $this->password);
     }

@@ -21,10 +21,10 @@ use ParagonIE\Paseto\Keys\Base\{
     SymmetricKey as BaseSymmetricKey
 };
 use function
-    array_pop,
-    explode,
-    hash_equals,
-    implode;
+    str_contains,
+    str_starts_with,
+    strlen,
+    substr;
 
 /**
  * Class PBKW
@@ -34,6 +34,7 @@ class PBKW
 {
     const DOMAIN_SEPARATION_ENCRYPT = "\xff";
     const DOMAIN_SEPARATION_AUTH = "\xfe";
+    public const int MAX_PAYLOAD_LENGTH = 1024;
 
     protected PBKWInterface $wrapper;
 
@@ -48,22 +49,38 @@ class PBKW
 
     /**
      * @param ProtocolInterface $version
+     * @param array $options Resource limits for unwrapping.
      * @return self
      * @throws PaserkException
      */
-    public static function forVersion(ProtocolInterface $version): self
+    public static function forVersion(ProtocolInterface $version, array $options = []): self
     {
         switch ($version::header()) {
             case 'v3':
-                return new PBKW(new PBKWv3());
+                return new PBKW(new PBKWv3($options));
             case 'v5':
-                return new PBKW(new PBKWv5());
+                return new PBKW(new PBKWv5($options));
             case 'v6':
-                return new PBKW(new PBKWv6());
+                return new PBKW(new PBKWv6($options));
             case 'v4':
-                return new PBKW(new PBKWv4());
+                return new PBKW(new PBKWv4($options));
         }
         throw new PaserkException('Unknown version');
+    }
+
+    /**
+     * @throws PaserkException
+     */
+    private static function extractPayload(string $paserk, string $header): string
+    {
+        if (strlen($paserk) > strlen($header) + self::MAX_PAYLOAD_LENGTH || !str_starts_with($paserk, $header)) {
+            throw new PaserkException('Invalid wrapped key');
+        }
+        $payload = substr($paserk, strlen($header));
+        if (str_contains($payload, '.')) {
+            throw new PaserkException('Invalid wrapped key');
+        }
+        return $payload;
     }
 
     /**
@@ -91,18 +108,8 @@ class PBKW
         string $paserk,
         HiddenString $password
     ): BaseSymmetricKey {
-        $pieces = explode('.', $paserk);
-        if (count($pieces) !== 3) {
-            throw new PaserkException('Invalid wrapped key');
-        }
-        $payload = array_pop($pieces);
-
-        $header = implode('.', $pieces) . '.';
-        // Step 1: Algorithm lucidity
-        $expect = $this->wrapper::localHeader();
-        if (!hash_equals($expect, $header)) {
-            throw new PaserkException('Invalid wrapped key');
-        }
+        $header = $this->wrapper::localHeader();
+        $payload = self::extractPayload($paserk, $header);
 
         $unwrapped = $this->wrapper->unwrapWithPassword(
             $header,
@@ -140,18 +147,8 @@ class PBKW
         string $paserk,
         HiddenString $password
     ): BaseAsymmetricSecretKey {
-        $pieces = explode('.', $paserk);
-        if (count($pieces) !== 3) {
-            throw new PaserkException('Invalid wrapped key');
-        }
-        $payload = array_pop($pieces);
-
-        $header = implode('.', $pieces) . '.';
-        // Step 1: Algorithm lucidity
-        $expect = $this->wrapper::secretHeader();
-        if (!hash_equals($expect, $header)) {
-            throw new PaserkException('Invalid wrapped key');
-        }
+        $header = $this->wrapper::secretHeader();
+        $payload = self::extractPayload($paserk, $header);
 
         $unwrapped = $this->wrapper->unwrapWithPassword(
             $header,

@@ -28,11 +28,13 @@ use SodiumException;
 use TypeError;
 use function
     hash_equals,
+    is_int,
     sodium_crypto_generichash,
     sodium_crypto_pwhash,
     sodium_crypto_stream_xchacha20_xor,
     pack,
     random_bytes,
+    strlen,
     unpack;
 
 /**
@@ -41,6 +43,27 @@ use function
  */
 class PBKWv4 implements PBKWInterface
 {
+    private readonly int $maxOpsLimit;
+    private readonly int $maxMemLimit;
+
+    /**
+     * @param array{max_opslimit?: int, max_memlimit?: int, ...} $options Limits for unwrapping.
+     * @throws PaserkException
+     */
+    public function __construct(array $options = [])
+    {
+        $maxOps = $options['max_opslimit'] ?? SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE;
+        $maxMem = $options['max_memlimit'] ?? SODIUM_CRYPTO_PWHASH_MEMLIMIT_MODERATE;
+        if (
+            !is_int($maxOps) || $maxOps < 1 || $maxOps > 0xffffffff ||
+            !is_int($maxMem) || $maxMem < 8192
+        ) {
+            throw new PaserkException('Invalid Argon2id resource limits');
+        }
+        $this->maxOpsLimit = $maxOps;
+        $this->maxMemLimit = $maxMem;
+    }
+
     /**
      * @return string
      */
@@ -153,8 +176,17 @@ class PBKWv4 implements PBKWInterface
         string $wrapped,
         HiddenString $password
     ): KeyInterface {
+        if ($header !== static::localHeader() && $header !== static::secretHeader()) {
+            throw new PaserkException('Invalid password wrapping header');
+        }
+        if (strlen($wrapped) > PBKW::MAX_PAYLOAD_LENGTH) {
+            throw new PaserkException('Invalid password wrapped key length');
+        }
         $decoded = Base64UrlSafe::decode($wrapped);
         $decodedLen = Binary::safeStrlen($decoded);
+        if ($decodedLen < 120) {
+            throw new PaserkException('Invalid password wrapped key length');
+        }
 
         $salt = Binary::safeSubstr($decoded, 0, 16);
         $memPack = Binary::safeSubstr($decoded, 16, 8);
@@ -165,6 +197,9 @@ class PBKWv4 implements PBKWInterface
         $tag = Binary::safeSubstr($decoded, $decodedLen - 32, 32);
         $mem = unpack('J', $memPack)[1];
         $ops = unpack('N', $opsPack)[1];
+        if ($ops < 1 || $ops > $this->maxOpsLimit || $mem < 8192 || $mem > $this->maxMemLimit) {
+            throw new PaserkException('Invalid Argon2id parameters');
+        }
         // Parallelism is not used in PHP, but we still store it as p=1
         if (!hash_equals($paraPack, "\x00\x00\x00\x01")) {
             // Fail fast if an invalid parameter is provided

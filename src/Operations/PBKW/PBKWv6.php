@@ -2,7 +2,6 @@
 declare(strict_types=1);
 namespace ParagonIE\Paserk\Operations\PBKW;
 
-use ParagonIE\ConstantTime\Base64UrlSafe;
 use ParagonIE\HiddenString\HiddenString;
 use ParagonIE\Paserk\PaserkException;
 use ParagonIE\Paserk\Operations\Key\SealingSecretKey;
@@ -13,10 +12,8 @@ use ParagonIE\Paseto\{
 use ParagonIE\Paseto\Keys\Base\AsymmetricSecretKey;
 use ParagonIE\Paseto\Protocol\Version6;
 use function
-    in_array,
-    strlen,
-    substr,
-    unpack;
+    str_contains,
+    strlen;
 
 /**
  * Class PBKWv6
@@ -87,19 +84,9 @@ class PBKWv6 extends PBKWv4
         string $wrapped,
         HiddenString $password
     ): KeyInterface {
-        if (!in_array($header, [static::localHeader(), static::secretHeader()], true)) {
-            throw new PaserkException('Invalid password wrapping header');
-        }
-        $decoded = Base64UrlSafe::decodeNoPadding($wrapped);
-        if (strlen($decoded) !== 120) {
+        // Both key types encode exactly 120 bytes without padding.
+        if (strlen($wrapped) !== 160 || str_contains($wrapped, '=')) {
             throw new PaserkException('Invalid password wrapped key length');
-        }
-        // The parent enforces parallelism 1 before calling libsodium.
-        if (
-            unpack('N', substr($decoded, 24, 4))[1] < 1
-            || unpack('J', substr($decoded, 16, 8))[1] < 8192
-        ) {
-            throw new PaserkException('Invalid Argon2id parameters');
         }
         $key = parent::unwrapWithPassword($header, $wrapped, $password);
         if ($key instanceof AsymmetricSecretKey) {
